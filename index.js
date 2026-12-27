@@ -232,6 +232,28 @@ app.post("/events/:id/join", verifyToken, async (req, res) => {
   }
 });
 
+app.get("/joined-events", verifyToken, async (req, res) => {
+  try {
+    const joins = await db
+      .collection("joins")
+      .find({ userEmail: req.user.email })
+      .toArray();
+
+    const eventIds = joins.map((join) => join.eventId);
+
+    const events = await db
+      .collection("events")
+      .find({ _id: { $in: eventIds } })
+      .sort({ eventDate: 1 })
+      .toArray();
+
+    res.json(events);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Could not load joined events" });
+  }
+});
+
 connectDB()
   .then(() => {
     app.listen(port, () => {
