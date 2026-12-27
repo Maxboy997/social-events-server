@@ -201,6 +201,37 @@ app.get("/events/:id", async (req, res) => {
   }
 });
 
+app.post("/events/:id/join", verifyToken, async (req, res) => {
+  try {
+    if (!ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ error: "Invalid event id" });
+    }
+    const eventId = new ObjectId(req.params.id);
+    const event = await db.collection("events").findOne({ _id: eventId });
+    if (!event) {
+      return res.status(404).json({ error: "Event not found" });
+    }
+    const joins = db.collection("joins");
+    const alreadyJoined = await joins.findOne({
+      eventId,
+      userEmail: req.user.email,
+    });
+    if (alreadyJoined) {
+      return res.status(409).json({ error: "You already joined this event" });
+    }
+    await joins.insertOne({
+      eventId,
+      userEmail: req.user.email,
+      joinedAt: new Date(),
+    });
+
+    res.status(201).json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Could not join event" });
+  }
+});
+
 connectDB()
   .then(() => {
     app.listen(port, () => {
