@@ -94,64 +94,89 @@ app.get("/events", async (req, res) => {
   }
 });
 
-app.get("/", (req, res) => {
-  res.send("Social events server is running");
-});
-
-app.get("/events/:id", async (req, res) => {
+app.get("/my-events", verifyToken, async (req, res) => {
   try {
-    if (!ObjectId.isValid(req.params.id)) {
-      return res.status(400).json({ error: "Invalid event id" });
-    }
+    const events = await db
+      .collection("events")
+      .find({ createdBy: req.user.email })
+      .sort({ eventDate: 1 })
+      .toArray();
 
-    const event = await db.collection("events").findOne({
-      _id: new ObjectId(req.params.id),
-    });
-
-    if (!event) {
-      return res.status(404).json({ error: "Event not found" });
-    }
-
-    res.json(event);
+    res.json(events);
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: "Could not load event" });
+    res.status(500).json({ error: "Could not load your events" });
   }
 });
 
-app.post("/events/:id/join", verifyToken, async (req, res) => {
+app.put("/events/:id", verifyToken, async (req, res) => {
   try {
     if (!ObjectId.isValid(req.params.id)) {
       return res.status(400).json({ error: "Invalid event id" });
     }
 
     const eventId = new ObjectId(req.params.id);
-    const event = await db.collection("events").findOne({ _id: eventId });
+    const existing = await db.collection("events").findOne({ _id: eventId });
 
-    if (!event) {
+    if (!existing) {
       return res.status(404).json({ error: "Event not found" });
     }
 
-    const joins = db.collection("joins");
-    const alreadyJoined = await joins.findOne({
-      eventId,
-      userEmail: req.user.email,
-    });
-
-    if (alreadyJoined) {
-      return res.status(409).json({ error: "You already joined this event" });
+    if (existing.createdBy !== req.user.email) {
+      return res.status(403).json({ error: "You can only edit your own events" });
     }
 
-    await joins.insertOne({
-      eventId,
-      userEmail: req.user.email,
-      joinedAt: new Date(),
-    });
+    const { title, description, eventType, thumbnail, location, eventDate } = req.body;
+    const date = new Date(eventDate);
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
 
-    res.status(201).json({ ok: true });
+    if (!title || !description || !eventType || !thumbnail || !location || isNaN(date)) {
+      return res.status(400).json({ error: "All fields are required" });
+    }
+
+    if (date < startOfToday) {
+      return res.status(400).json({ error: "Event date must be today or later" });
+    }
+
+    await db.collection("events").updateOne(
+      { _id: eventId },
+      {
+        $set: { title, description, eventType, thumbnail, location, eventDate: date },
+      }
+    );
+
+    res.json({ ok: true });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: "Could not join event" });
+    res.status(500).json({ error: "Could not update event" });
+  }
+});
+
+app.delete("/events/:id", verifyToken, async (req, res) => {
+  try {
+    if (!ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ error: "Invalid event id" });
+    }
+
+    const eventId = new ObjectId(req.params.id);
+    const existing = await db.collection("events").findOne({ _id: eventId });
+
+    if (!existing) {
+      return res.status(404).json({ error: "Event not found" });
+    }
+
+    if (existing.createdBy !== req.user.email) {
+      return res.status(403).json({ error: "You can only delete your own events" });
+    }
+
+    await db.collection("events").deleteOne({ _id: eventId });
+    await db.collection("joins").deleteMany({ eventId });
+
+    res.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Could not delete event" });
   }
 });
 
