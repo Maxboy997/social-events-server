@@ -180,6 +180,27 @@ app.delete("/events/:id", verifyToken, async (req, res) => {
   }
 });
 
+app.get("/events/:id", async (req, res) => {
+  try {
+    if (!ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ error: "Invalid event id" });
+    }
+
+    const event = await db.collection("events").findOne({
+      _id: new ObjectId(req.params.id),
+    });
+
+    if (!event) {
+      return res.status(404).json({ error: "Event not found" });
+    }
+
+    res.json(event);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Could not load event" });
+  }
+});
+
 connectDB()
   .then(() => {
     app.listen(port, () => {
