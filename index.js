@@ -77,7 +77,8 @@ async function connectDB() {
 }
 
 app.get("/events", async (req, res) => {
-  try {
+  try { 
+    const limit = Math.max(Number(req.query.limit) || 0, 0);
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
 
@@ -85,6 +86,7 @@ app.get("/events", async (req, res) => {
       .collection("events")
       .find({ eventDate: { $gte: startOfToday } })
       .sort({ eventDate: 1 })
+      .limit(limit)
       .toArray();
 
     res.json(events);
